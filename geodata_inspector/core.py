@@ -458,10 +458,14 @@ def get_geo_columns_duckdb(conn, table_name):
 # ============================================================================
 # DUCKDB CSV INSPECTION
 # ============================================================================
-def guess_crs_from_coords_duckdb(conn, table_name, x_col, y_col):
+def guess_crs_from_coords_duckdb(conn, table_name, x_col, y_col, preferred_crs=None):
     """
     Guess CRS from coordinate columns using score-based detection.
     Fetches a sample and delegates to guess_crs_from_xy.
+
+    preferred_crs: EPSG code of the configured localisation (e.g. 2154 for
+    France). Used to break low-confidence ties: Lambert 93 coordinates also
+    look plausible as Web Mercator or UTM metres.
     """
     try:
         df = conn.execute(f"""
@@ -471,7 +475,7 @@ def guess_crs_from_coords_duckdb(conn, table_name, x_col, y_col):
         """).fetchdf()
         if df.empty:
             return None
-        epsg, conf, alts = guess_crs_from_xy(df["x"].values, df["y"].values)
+        epsg, conf, alts = guess_crs_from_xy(df["x"].values, df["y"].values, preferred_crs=preferred_crs)
         if epsg is None:
             epsg = alts[0] if alts else None
             print(f"[CRS] Low-confidence detection — using best candidate EPSG:{epsg}. Alternatives: {alts}")
@@ -520,6 +524,22 @@ _CANDIDATE_CRS = {
 }
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=64)
+def _area_of_use(epsg):
+    """Area of use (min_lon, min_lat, max_lon, max_lat) of a CRS: built-in table, else PROJ."""
+    if epsg in _CANDIDATE_CRS:
+        return _CANDIDATE_CRS[epsg]
+    try:
+        from pyproj import CRS as ProjCRS
+        aou = ProjCRS.from_epsg(epsg).area_of_use
+        return (aou.west, aou.south, aou.east, aou.north) if aou else None
+    except Exception:
+        return None
+
+
 def _compute_xy_stats(xs, ys):
     return {
         "median_x":    float(np.median(xs)),
@@ -532,10 +552,13 @@ def _compute_xy_stats(xs, ys):
 
 
 def _looks_like_degrees(st):
+    # Every coordinate within valid longitude/latitude ranges. No limit on the
+    # span: national datasets can include distant territories (e.g. French
+    # overseas departments span ~230 degrees of longitude). Projected
+    # coordinates in metres practically never all fall within these ranges.
     return (
-        -200 <= st["min_x"] and st["max_x"] <= 200 and
-        -100 <= st["min_y"] and st["max_y"] <= 100 and
-        st["range_x"] <= 60 and st["range_y"] <= 60
+        -180 <= st["min_x"] and st["max_x"] <= 180 and
+        -90 <= st["min_y"] and st["max_y"] <= 90
     )
 
 
@@ -563,7 +586,7 @@ def _score_candidate(epsg, xs, ys, max_points=500):
         return -1e9
     bbox_area = (lon.max() - lon.min()) * (lat.max() - lat.min())
     area_score = 1.0 / (1.0 + bbox_area)
-    aoa = _CANDIDATE_CRS.get(epsg)
+    aoa = _area_of_use(epsg)
     if aoa:
         in_region = (lon.min() >= aoa[0] - 5 and lon.max() <= aoa[2] + 5 and
                      lat.min() >= aoa[1] - 5 and lat.max() <= aoa[3] + 5)
@@ -573,9 +596,15 @@ def _score_candidate(epsg, xs, ys, max_points=500):
     return 0.7 * region_score + 0.3 * area_score
 
 
-def guess_crs_from_xy(xs, ys, min_conf_gap=0.15):
+def guess_crs_from_xy(xs, ys, min_conf_gap=0.15, preferred_crs=None):
     """
     Score-based CRS detection from raw coordinate arrays.
+
+    preferred_crs: the configured country's metric CRS (e.g. 2154 for France).
+    It is always among the candidates (no need to add a new country's CRS to
+    _CANDIDATE_CRS) and wins low-confidence ties: Lambert 93 coordinates also
+    look plausible as Web Mercator or UTM metres.
+
     Returns (epsg: int | None, confidence: float, alternatives: list[int])
     """
     xs, ys = np.asarray(xs, dtype=float), np.asarray(ys, dtype=float)
@@ -592,10 +621,18 @@ def guess_crs_from_xy(xs, ys, min_conf_gap=0.15):
         return None, 0.0, []
 
     candidates = list(_CANDIDATE_CRS.keys())
+    if preferred_crs and preferred_crs not in candidates:
+        candidates.append(int(preferred_crs))
     scores = {epsg: _score_candidate(epsg, xs, ys) for epsg in candidates}
     ordered = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
     best_epsg, best_score = ordered[0]
     second_score = ordered[1][1] if len(ordered) > 1 else -1e9
+
+    # The configured CRS wins when it fits about as well as the best candidate
+    if preferred_crs and scores.get(int(preferred_crs), -1e9) > 0 \
+            and best_score - scores[int(preferred_crs)] < min_conf_gap:
+        p = int(preferred_crs)
+        return p, float(scores[p]), [p] + [e for e, _ in ordered if e != p][:2]
 
     if best_score - second_score < min_conf_gap or best_score <= 0:
         return None, float(best_score), [e for e, _ in ordered[:3]]
@@ -603,6 +640,27 @@ def guess_crs_from_xy(xs, ys, min_conf_gap=0.15):
     return int(best_epsg), float(best_score), [e for e, _ in ordered[:3]]
 
 
+
+
+def normalize_coord_columns_duckdb(conn, table_name, cols):
+    """
+    Convert coordinate columns stored as text (e.g. French decimal commas
+    "48,8566") to DOUBLE in place, so numeric comparisons and CRS detection work.
+    Values that cannot be parsed become NULL. Numeric columns are left untouched.
+    """
+    types = {
+        row[0]: str(row[1]).upper()
+        for row in conn.execute(f"DESCRIBE {table_name}").fetchall()
+    }
+    for col in cols:
+        col_type = types.get(col, "")
+        if col_type in ("DOUBLE", "FLOAT", "REAL") or "INT" in col_type or col_type.startswith("DECIMAL"):
+            continue
+        print(f"[DuckDB] Normalising coordinate column '{col}' ({col_type}) to DOUBLE")
+        conn.execute(f"""
+            ALTER TABLE {table_name} ALTER "{col}" TYPE DOUBLE
+            USING TRY_CAST(REPLACE(TRIM(CAST("{col}" AS VARCHAR)), ',', '.') AS DOUBLE)
+        """)
 
 
 def process_geometry_duckdb_points(conn, table_name, x_col, y_col, gdf_metro, wgs84_bounds=None, metric_crs=None):
@@ -614,12 +672,15 @@ def process_geometry_duckdb_points(conn, table_name, x_col, y_col, gdf_metro, wg
     print(f"[DuckDB Spatial] Processing point geometry with DuckDB spatial extension...")
     start = time.time()
 
+    # Text coordinates (decimal commas) must be numeric before BETWEEN / CRS guess
+    normalize_coord_columns_duckdb(conn, table_name, [x_col, y_col])
+
     DEFAULT_BOUNDS = [-5.5, 41.0, 10.0, 51.5]  # France fallback (WGS84)
     bounds = wgs84_bounds or DEFAULT_BOUNDS
     minx, miny, maxx, maxy = bounds
 
     # Detect CRS from coordinate values
-    detected_crs = guess_crs_from_coords_duckdb(conn, table_name, x_col, y_col)
+    detected_crs = guess_crs_from_coords_duckdb(conn, table_name, x_col, y_col, preferred_crs=metric_crs)
     if detected_crs is None:
         print(f"[DuckDB Spatial] No CRS detected, keeping as-is")
     else:
@@ -711,7 +772,7 @@ def process_geometry_duckdb_linestrings(conn, table_name, x_start, y_start, x_en
     """)
 
     # Detect CRS from start coordinates BEFORE filtering
-    detected_crs = guess_crs_from_coords_duckdb(conn, "geo_coords", "x_s", "y_s")
+    detected_crs = guess_crs_from_coords_duckdb(conn, "geo_coords", "x_s", "y_s", preferred_crs=metric_crs)
     if detected_crs is None:
         print(f"[DuckDB Spatial] No CRS detected, keeping as-is")
     else:
@@ -770,7 +831,7 @@ def process_geometry_duckdb_linestrings(conn, table_name, x_start, y_start, x_en
     return _compute_spatial_metrics_duckdb(conn, "geo_processed", "LineString", gdf_metro, start, source_crs=detected_crs)
 
 
-def guess_crs_from_bounds_duckdb(conn, table_name, geom_col):
+def guess_crs_from_bounds_duckdb(conn, table_name, geom_col, preferred_crs=None):
     """
     Guess CRS from a geometry column using score-based detection.
     Extracts centroid coordinates and delegates to guess_crs_from_xy.
@@ -786,7 +847,7 @@ def guess_crs_from_bounds_duckdb(conn, table_name, geom_col):
         """).fetchdf()
         if df.empty:
             return None
-        epsg, conf, alts = guess_crs_from_xy(df["x"].values, df["y"].values)
+        epsg, conf, alts = guess_crs_from_xy(df["x"].values, df["y"].values, preferred_crs=preferred_crs)
         if epsg is None:
             print(f"[CRS] Low-confidence detection. Top candidates: {alts}")
         else:
@@ -831,7 +892,7 @@ def process_geometry_duckdb_native(conn, table_name, geom_col, gdf_metro, wgs84_
         print(f"[DuckDB Spatial] CRS read from file metadata: EPSG:{detected_crs}")
     else:
         # Fallback for files with missing CRS metadata
-        detected_crs = guess_crs_from_bounds_duckdb(conn, table_name, geom_col)
+        detected_crs = guess_crs_from_bounds_duckdb(conn, table_name, geom_col, preferred_crs=metric_crs)
         print(f"[DuckDB Spatial] CRS guessed from coordinates: EPSG:{detected_crs}")
 
     # No reprojection — keep geometry in source CRS
@@ -898,6 +959,45 @@ def process_geometry_duckdb_native(conn, table_name, geom_col, gdf_metro, wgs84_
     return _compute_spatial_metrics_duckdb(conn, "geo_processed", geom_type, gdf_metro, start, source_crs=detected_crs)
 
     
+@lru_cache(maxsize=64)
+def _is_metric_projected(epsg):
+    """True for a projected CRS in metres, except Web Mercator (whose areas are distorted)."""
+    if not epsg or epsg == 3857:
+        return False
+    try:
+        from pyproj import CRS as ProjCRS
+        crs = ProjCRS.from_epsg(epsg)
+        return crs.is_projected and all(a.unit_name in ("metre", "meter") for a in crs.axis_info)
+    except Exception:
+        return False
+
+
+def _area_crs_for(source_crs, gdf_reference=None):
+    """
+    CRS in which to measure areas. Keep a metric source CRS; otherwise use the
+    reference layer's (metric) CRS, or World Cylindrical Equal Area (EPSG:6933).
+    Web Mercator is avoided for degree data: it inflates areas by ~1/cos²(lat).
+    """
+    if not source_crs or _is_metric_projected(source_crs):
+        return source_crs
+    ref_crs = gdf_reference.crs.to_epsg() if gdf_reference is not None and gdf_reference.crs else None
+    if _is_metric_projected(ref_crs):
+        return ref_crs
+    return 6933
+
+
+def _area_km2(geom, source_crs, area_crs):
+    """Area of a shapely geometry in km², reprojected from source_crs to area_crs."""
+    if source_crs and area_crs and source_crs != area_crs:
+        import shapely
+        minx, miny, maxx, maxy = geom.bounds
+        step = max(maxx - minx, maxy - miny) / 100
+        if step > 0:  # densify long edges so they follow the projection
+            geom = shapely.segmentize(geom, max_segment_length=step)
+        geom = gpd.GeoSeries([geom], crs=f"EPSG:{source_crs}").to_crs(epsg=area_crs).iloc[0]
+    return geom.area / 1e6
+
+
 def _compute_spatial_metrics_duckdb(conn, table_name, geom_type, gdf_metro, start_time, source_crs=None):
     """
     Compute spatial metrics using DuckDB spatial functions.
@@ -924,27 +1024,12 @@ def _compute_spatial_metrics_duckdb(conn, table_name, geom_type, gdf_metro, star
     # Compute area in km² using a metric CRS — DuckDB area is in source CRS units
     # which are degrees² for WGS84, making it meaningless without reprojection
     hull_area_km2 = 0
+    area_crs = _area_crs_for(source_crs, gdf_metro)
     if hull_wkt:
         try:
             from shapely import wkt as shapely_wkt
             hull_geom_raw = shapely_wkt.loads(hull_wkt)
-            # Pick an appropriate metric CRS for the area calculation
-            # Use the source CRS if already metric, otherwise reproject to a suitable one
-            METRIC_CRS_FOR_AREA = {
-                4326:  3857,   # WGS84 → Web Mercator (good enough for area estimates)
-                27700: 27700,  # British National Grid — already metric
-                25832: 25832,  # UTM 32N — already metric
-                3035:  3035,   # ETRS89-LAEA — already metric
-                5070:  5070,   # NAD83 Albers — already metric
-                2062:  2062,   # Madrid — already metric
-                2154:  2154,   # Lambert 93 — already metric
-            }
-            area_crs = METRIC_CRS_FOR_AREA.get(source_crs, 3857) if source_crs else 3857
-            if source_crs and source_crs != area_crs:
-                hull_gs = gpd.GeoSeries([hull_geom_raw], crs=f"EPSG:{source_crs}").to_crs(epsg=area_crs)
-                hull_area_km2 = hull_gs.iloc[0].area / 1e6
-            else:
-                hull_area_km2 = hull_geom_raw.area / 1e6
+            hull_area_km2 = _area_km2(hull_geom_raw, source_crs, area_crs)
         except Exception as e:
             print(f"[DuckDB Spatial] Hull area calculation error: {e}")
             hull_area_km2 = 0
@@ -971,12 +1056,22 @@ def _compute_spatial_metrics_duckdb(conn, table_name, geom_type, gdf_metro, star
 
     else:
         try:
-            area_result = conn.execute(f"""
-                SELECT ST_Area(ST_Union_Agg(geom)) / 1e6 as area_km2
-                FROM {table_name}
-            """).fetchone()
-            area_km2 = area_result[0] if area_result[0] else hull_area_km2
-        except Exception:
+            if source_crs and source_crs != area_crs:
+                # Geographic (degree) coordinates: reproject the union before measuring
+                union_wkb = conn.execute(f"""
+                    SELECT ST_AsWKB(ST_Union_Agg(geom)) FROM {table_name}
+                """).fetchone()[0]
+                from shapely import wkb as shapely_wkb
+                area_km2 = _area_km2(shapely_wkb.loads(bytes(union_wkb)), source_crs, area_crs) \
+                           if union_wkb else hull_area_km2
+            else:
+                area_result = conn.execute(f"""
+                    SELECT ST_Area(ST_Union_Agg(geom)) / 1e6 as area_km2
+                    FROM {table_name}
+                """).fetchone()
+                area_km2 = area_result[0] if area_result[0] else hull_area_km2
+        except Exception as e:
+            print(f"[DuckDB Spatial] Area calculation error: {e}")
             area_km2 = hull_area_km2
 
         complexity_result = conn.execute(f"""
@@ -1004,25 +1099,32 @@ def _compute_spatial_metrics_duckdb(conn, table_name, geom_type, gdf_metro, star
     bbox_area = hull_area_km2  # hull is the envelope
     fill_rate = (area_km2 / bbox_area * 100) if bbox_area > 0 else 0
 
-    # Compute coverage against reference using precomputed hull_wkt
-    # Only meaningful when data and reference share the same CRS (both EPSG:2154 for France)
+    # Coverage: share of the reference territory covered by the data envelope
+    # (the envelope is reprojected to the reference CRS when they differ)
     coverage_pct = 0
     try:
         if hull_wkt and gdf_metro is not None:
             from shapely import wkt as shapely_wkt
             from shapely.validation import make_valid
             ref_crs = gdf_metro.crs.to_epsg() if gdf_metro.crs else None
-            # Skip coverage if data CRS differs from reference — intersection would be meaningless
-            if source_crs is None or ref_crs is None or source_crs == ref_crs:
-                hull_geom = make_valid(shapely_wkt.loads(hull_wkt))
-                ref_dissolved = make_valid(gdf_metro.union_all())
-                try:
-                    intersection = hull_geom.intersection(ref_dissolved)
-                    coverage_pct = (intersection.area / ref_dissolved.area) * 100 if ref_dissolved.area > 0 else 0
-                except Exception:
-                    coverage_pct = 0
-            else:
-                print(f"[DuckDB Spatial] Coverage skipped — data CRS (EPSG:{source_crs}) differs from reference CRS (EPSG:{ref_crs})")
+            hull_geom = make_valid(shapely_wkt.loads(hull_wkt))
+            # Bring the data envelope into the reference CRS before intersecting
+            # (e.g. WGS84 lat/lon data vs a Lambert 93 reference). When the data
+            # CRS is unknown it is assumed to match the reference.
+            if source_crs and ref_crs and source_crs != ref_crs:
+                import shapely
+                minx, miny, maxx, maxy = hull_geom.bounds
+                # Densify edges so the reprojected envelope follows curved edges
+                step = max(maxx - minx, maxy - miny) / 100 or 1
+                hull_geom = shapely.segmentize(hull_geom, max_segment_length=step)
+                hull_geom = make_valid(
+                    gpd.GeoSeries([hull_geom], crs=f"EPSG:{source_crs}").to_crs(epsg=ref_crs).iloc[0])
+            ref_dissolved = make_valid(gdf_metro.union_all())
+            try:
+                intersection = hull_geom.intersection(ref_dissolved)
+                coverage_pct = (intersection.area / ref_dissolved.area) * 100 if ref_dissolved.area > 0 else 0
+            except Exception:
+                coverage_pct = 0
     except Exception as e:
         print(f"[DuckDB Spatial] Coverage calculation error: {e}")
 
@@ -1189,7 +1291,7 @@ def inspect_csv_duckdb(filepath, gdf_metro, geo_key_patterns=None, wgs84_bounds=
         try:
             bounds = wgs84_bounds or [-5.5, 41.0, 10.0, 51.5]
             bminx, bminy, bmaxx, bmaxy = bounds
-            detected_crs_val = guess_crs_from_coords_duckdb(conn, "csv_data", x_col, y_col) or 4326
+            detected_crs_val = guess_crs_from_coords_duckdb(conn, "csv_data", x_col, y_col, preferred_crs=metric_crs) or 4326
 
             # Transform bounds to detected CRS if not WGS84
             if detected_crs_val != 4326:
@@ -2569,7 +2671,7 @@ def inspect_excel(filepath, gdf_metro, sample_size=5000, geo_key_patterns=None, 
             if len(sample_wkt) > 0:
                 from shapely import wkt as shapely_wkt
                 geometries = [shapely_wkt.loads(w) for w in sample_wkt['wkt'] if w]
-                detected_crs_val = guess_crs_from_coords_duckdb(conn, "excel_tbl", x_col, y_col) or 4326
+                detected_crs_val = guess_crs_from_coords_duckdb(conn, "excel_tbl", x_col, y_col, preferred_crs=metric_crs) or 4326
                 last_gdf = gpd.GeoDataFrame(geometry=geometries, crs=f"EPSG:{detected_crs_val}")
         except Exception as e:
             print(f"[DuckDB] Sample GeoDataFrame creation error: {e}")
@@ -2844,7 +2946,7 @@ def inspect_geospatial_duckdb(filepath, gdf_metro, geo_key_patterns=None, wgs84_
         raise
 
 
-def guess_crs_from_bounds(gdf):
+def guess_crs_from_bounds(gdf, preferred_crs=None):
     """Guess CRS from GeoDataFrame using score-based detection."""
     if gdf.empty or gdf.geometry.is_empty.all():
         return None
@@ -2854,7 +2956,7 @@ def guess_crs_from_bounds(gdf):
         else:
             centroids = gdf.geometry.centroid
             xs, ys = centroids.x.values, centroids.y.values
-        epsg, _conf, _alts = guess_crs_from_xy(xs, ys)
+        epsg, _conf, _alts = guess_crs_from_xy(xs, ys, preferred_crs=preferred_crs)
         return epsg
     except Exception:
         return None
@@ -2864,7 +2966,8 @@ def process_geodataframe(gdf, gdf_metro, compute_duplicates=True):
     """Process GeoDataFrame: reproject, validate, compute metrics."""
     try:
         if gdf.crs is None:
-            epsg_crs = guess_crs_from_bounds(gdf)
+            ref_epsg = gdf_metro.crs.to_epsg() if gdf_metro is not None and gdf_metro.crs else None
+            epsg_crs = guess_crs_from_bounds(gdf, preferred_crs=ref_epsg)
             if epsg_crs:
                 gdf = gdf.set_crs(epsg=epsg_crs)
 

@@ -9,107 +9,16 @@ Usage in app.py:
 """
 
 import os
+import sys
 import yaml
 
-# ---------------------------------------------------------------------------
-# Localisation registry
-# Each entry: reference filename, metric CRS EPSG code, display name
-# ---------------------------------------------------------------------------
+# The country registry lives in the library so both share one definition.
+# Make the repository root importable when this module is loaded on its own.
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
-LOCALISATIONS = {
-    "france": {
-        "reference_file": "fr_regions.geojson",
-        "metric_crs": 2154,
-        "label": "France (Lambert 93)",
-        "wgs84_bounds": [-5.5, 41.0, 10.0, 51.5],
-        "geo_keys": [
-            {"label": "Code INSEE commune",   "patterns": ["code_insee", "insee_com", "codgeo",'insee','commune'],  "value_format": r"^\d{5}$"},
-            {"label": "Code postal",          "patterns": ["code_postal", "codepostal", "cp", "postal"], "value_format": r"^\d{5}$"},
-            {"label": "Code département",     "patterns": ["code_dep", "num_dep", "departement", "département","dep"], "value_format": r"^(\d{2,3}|2[AB])$"},
-            {"label": "Code région",          "patterns": ["code_reg", "num_reg", "region",'reg'],       "value_format": r"^\d{2}$"},
-            {"label": "Code IRIS",            "patterns": ["code_iris", "iris"],                         "value_format": r"^\d{9}$"},
-            {"label": "Code EPCI",            "patterns": ["code_epci", "epci", "siren_epci"],           "value_format": r"^\d{9}$"},
-        ],
-    },
-    "uk": {
-        "reference_file": "uk_regions.geojson",
-        "metric_crs": 27700,
-        "label": "United Kingdom (British National Grid)",
-        "wgs84_bounds": [-8.5, 49.5, 2.0, 61.0],
-        "geo_keys": [
-            {"label": "Postcode",             "patterns": ["postcode", "post_code", "pcd"],              "value_format": r"^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$"},
-            {"label": "ONS area code",        "patterns": ["ons_code", "area_code", "geo_code"],         "value_format": r"^[EWS]\d{8}$"},
-            {"label": "Local Authority code", "patterns": ["lad_code", "lad21cd", "local_authority"],    "value_format": None},
-            {"label": "LSOA code",            "patterns": ["lsoa_code", "lsoa11cd", "lsoa"],             "value_format": None},
-            {"label": "MSOA code",            "patterns": ["msoa_code", "msoa11cd", "msoa"],             "value_format": None},
-        ],
-    },
-    "germany": {
-        "reference_file": "germany_states.geojson",
-        "metric_crs": 25832,
-        "label": "Germany (UTM Zone 32N)",
-        "wgs84_bounds": [5.9, 47.3, 15.0, 55.1],
-        "geo_keys": [
-            {"label": "Postleitzahl (PLZ)",   "patterns": ["plz", "postleitzahl", "postcode","post"],    "value_format": r"^\d{5}$"},
-            {"label": "Gemeindeschlüssel",    "patterns": ["ags", "gemeinde", "gemeindeschluessel"],     "value_format": r"^\d{8}$"},
-            {"label": "Kreisschlüssel",       "patterns": ["kreis", "landkreis", "krs"],                 "value_format": r"^\d{5}$"},
-            {"label": "Bundesland code",      "patterns": ["bundesland", "land_code", "bland"],          "value_format": r"^\d{2}$"},
-            {"label": "NUTS code",            "patterns": ["nuts", "nuts_code", "nuts3"],                "value_format": r"^DE\w+$"},
-        ],
-    },
-    "italy": {
-        "reference_file": "italy_regions.geojson",
-        "metric_crs": 25832,
-        "label": "Italy (UTM Zone 32N)",
-        "wgs84_bounds": [6.6, 36.6, 18.5, 47.1],
-        "geo_keys": [
-            {"label": "CAP (codice postale)", "patterns": ["cap", "codice_postale", "postal"],           "value_format": r"^\d{5}$"},
-            {"label": "Codice ISTAT comune",  "patterns": ["istat", "cod_istat", "pro_com"],             "value_format": r"^\d{6}$"},
-            {"label": "Codice provincia",     "patterns": ["cod_prov", "provincia", "sigla_prov"],       "value_format": r"^\d{3}$"},
-            {"label": "Codice regione",       "patterns": ["cod_reg", "regione"],                        "value_format": r"^\d{2}$"},
-            {"label": "NUTS code",            "patterns": ["nuts", "nuts_code"],                         "value_format": r"^IT\w+$"},
-        ],
-    },
-    "spain": {
-        "reference_file": "spain_regions.geojson",
-        "metric_crs": 2062,
-        "label": "Spain (Madrid 1870)",
-        "wgs84_bounds": [-9.3, 35.9, 4.3, 43.8],
-        "geo_keys": [
-            {"label": "Código postal",        "patterns": ["cod_postal", "codigo_postal", "postal,""cp"],"value_format": r"^\d{5}$"},
-            {"label": "Código INE municipio", "patterns": ["cod_ine", "codigo_ine", "cusec"],            "value_format": r"^\d{5}$"},
-            {"label": "Código provincia",     "patterns": ["cod_prov", "provincia"],                     "value_format": r"^\d{2}$"},
-            {"label": "Código comunidad",     "patterns": ["cod_ccaa", "comunidad", "ccaa"],             "value_format": r"^\d{2}$"},
-            {"label": "NUTS code",            "patterns": ["nuts", "nuts_code"],                         "value_format": r"^ES\w+$"},
-        ],
-    },
-    "usa": {
-        "reference_file": "usa_states.geojson",
-        "metric_crs": 4326,
-        "label": "World Geodetic System 1984",
-        "wgs84_bounds": [-125.0, 24.0, -66.0, 50.0],
-        "geo_keys": [
-            {"label": "ZIP code",             "patterns": ["zip", "zip_code", "zipcode", "postal"],      "value_format": r"^\d{5}(-\d{4})?$"},
-            {"label": "FIPS state code",      "patterns": ["fips", "state_fips", "statefp"],             "value_format": r"^\d{2}$"},
-            {"label": "FIPS county code",     "patterns": ["county_fips", "countyfp", "fips_county"],   "value_format": r"^\d{5}$"},
-            {"label": "Census tract",         "patterns": ["tract", "census_tract", "tractce"],          "value_format": None},
-            {"label": "State abbreviation",   "patterns": ["state_abbr", "state_code", "stusps"],        "value_format": r"^[A-Z]{2}$"},
-        ],
-    },
-    "europe": {
-        "reference_file": "europe_geographic.geojson",
-        "metric_crs": 3035,
-        "label": "Europe (ETRS89-LAEA)",
-        "wgs84_bounds": [-25.0, 34.0, 45.0, 72.0],
-        "geo_keys": [
-            {"label": "NUTS 0 (country)",     "patterns": ["nuts0", "country_code", "cntr_code"],        "value_format": r"^[A-Z]{2}$"},
-            {"label": "NUTS 1",               "patterns": ["nuts1", "nuts_1"],                           "value_format": r"^[A-Z]{2}\d$"},
-            {"label": "NUTS 2",               "patterns": ["nuts2", "nuts_2"],                           "value_format": r"^[A-Z]{2}\d{2}$"},
-            {"label": "NUTS 3",               "patterns": ["nuts3", "nuts_3"],                           "value_format": r"^[A-Z]{2}\d{3}$"},
-            {"label": "LAU code",             "patterns": ["lau", "lau_code", "lau_id"],                 "value_format": None},
-        ],
-    },
-}
+from geodata_inspector.localisation import LOCALISATIONS, resolve_localisation  # noqa: E402,F401
 
 SUPPORTED_LANGUAGES = {"fr", "en"}
 
@@ -126,7 +35,7 @@ DEFAULTS = {
     "localisation": {
         "country": "france",
         "custom_reference_path": "",
-        "custom_metric_crs": 2154,
+        "custom_metric_crs": None,
     },
     "language": "fr",
 }
@@ -155,7 +64,8 @@ def get_config(config_path: str = None) -> dict:
         dict with keys: server, localisation, language
     """
     if config_path is None:
-        config_path = os.path.join(os.path.dirname(__file__), "config.yaml")
+        config_path = os.environ.get("GEODATA_CONFIG") or \
+                      os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.yaml")
 
     cfg = dict(DEFAULTS)
 
@@ -167,6 +77,13 @@ def get_config(config_path: str = None) -> dict:
     else:
         print(f"[Config] config.yaml not found at {config_path}, using defaults.")
 
+    # Optional, untracked site-specific overrides (e.g. a server's bind IP)
+    local_path = os.path.join(os.path.dirname(os.path.abspath(config_path)), "config.local.yaml")
+    if os.path.exists(local_path):
+        with open(local_path, "r", encoding="utf-8") as f:
+            cfg = _deep_merge(cfg, yaml.safe_load(f) or {})
+        print(f"[Config] Local overrides loaded from {local_path}")
+
     # Validate language
     lang = cfg.get("language", "fr")
     if lang not in SUPPORTED_LANGUAGES:
@@ -176,13 +93,14 @@ def get_config(config_path: str = None) -> dict:
     return cfg
 
 
-def get_reference_info(cfg: dict, reference_dir: str) -> dict:
+def get_reference_info(cfg: dict, reference_dir: str = None) -> dict:
     """
     Resolve the reference file path and metric CRS from config.
 
     Args:
         cfg: config dict from get_config()
-        reference_dir: absolute path to the reference_file/ directory
+        reference_dir: directory holding the reference files
+                       (default: $GEODATA_REFERENCE_DIR or <repo>/reference_file)
 
     Returns:
         dict with:
@@ -190,33 +108,15 @@ def get_reference_info(cfg: dict, reference_dir: str) -> dict:
           - metric_crs: EPSG int for area calculations
           - label: human-readable country/region name
           - available: bool — whether the file actually exists on disk
+          - country: resolved country key
     """
-    loc = cfg.get("localisation", {})
-    country = loc.get("country", "france").lower()
-
-    if country == "custom":
-        path = loc.get("custom_reference_path", "")
-        crs  = int(loc.get("custom_metric_crs", 2154))
-        label = f"Custom ({path})"
-    else:
-        if country not in LOCALISATIONS:
-            print(f"[Config] Unknown country '{country}', falling back to 'france'.")
-            country = "france"
-        info  = LOCALISATIONS[country]
-        path  = os.path.join(reference_dir, info["reference_file"])
-        crs   = info["metric_crs"]
-        label = info["label"]
-
-    available = os.path.exists(path)
-    if not available:
-        print(f"[Config] WARNING: Reference file not found: {path}")
-
+    loc = resolve_localisation(cfg.get("localisation", {}), reference_dir)
     return {
-        "path":       path,
-        "metric_crs": crs,
-        "label":      label,
-        "available":  available,
-        "country":    country,
+        "path":       loc["reference_path"],
+        "metric_crs": loc["metric_crs"],
+        "label":      loc["label"],
+        "available":  loc["reference_available"],
+        "country":    loc["country"],
     }
 
 
@@ -310,6 +210,7 @@ def get_ui_labels(cfg):
             "log_lines":               "Lignes: {rows}, Colonnes: {cols}",
             "log_map_generating":      "Génération de la carte...",
             "log_no_map":              "Pas de données géographiques pour la carte",
+            "map_basemap_offline":     "Fond de carte indisponible (hors ligne) — les données restent affichées",
             "log_conn_error":          "Erreur de connexion: {msg}",
             "status_conn_error":       "Erreur de connexion : {msg}",
             "batch_sending":           "Envoi en cours...",
@@ -465,6 +366,7 @@ def get_ui_labels(cfg):
             "log_lines":               "Rows: {rows}, Columns: {cols}",
             "log_map_generating":      "Generating map...",
             "log_no_map":              "No geographic data for the map",
+            "map_basemap_offline":     "Basemap unavailable (offline) — your data is still shown",
             "log_conn_error":          "Connection error: {msg}",
             "status_conn_error":       "Connection error: {msg}",
             "batch_sending":           "Sending...",
@@ -535,7 +437,8 @@ def get_ui_labels(cfg):
             "dt_click_hint":         "Click a bar to zoom into that period",
         },
     }
-    return labels.get(lang, labels["fr"])
+    # A partial translation falls back to English for its missing keys
+    return {**labels["en"], **labels.get(lang, labels["fr"])}
 
 
 def get_result_key_translations(cfg):
@@ -611,27 +514,11 @@ def get_result_key_translations(cfg):
     return translations.get(lang, {})
 
 def get_geo_key_patterns(cfg):
-    """Return the geo_keys list for the configured localisation."""
-    loc = cfg.get("localisation", {})
-    country = loc.get("country", "france").lower()
-    if country == "custom":
-        return []
-    info = LOCALISATIONS.get(country, LOCALISATIONS["france"])
-    return info.get("geo_keys", [])
-    
+    """Return the geo key patterns for the configured localisation (incl. extra_geo_keys)."""
+    return resolve_localisation(cfg.get("localisation", {}))["geo_keys"]
+
+
 def get_localisation_params(cfg):
     """Return wgs84_bounds and metric_crs for the configured localisation."""
-    loc = cfg.get("localisation", {})
-    country = loc.get("country", "france").lower()
-    info = LOCALISATIONS.get(country, LOCALISATIONS["france"])
-    return {
-        "wgs84_bounds": info.get("wgs84_bounds", [-5.5, 41.0, 10.0, 51.5]),
-        "metric_crs": info.get("metric_crs", 2154),
-    }
-    
-# def get_wgs84_bounds(cfg):
-#     """Return the WGS84 bounds for the configured localisation."""
-#     loc = cfg.get("localisation", {})
-#     country = loc.get("country", "france").lower()
-#     info = LOCALISATIONS.get(country, LOCALISATIONS["france"])
-#     return info.get("wgs84_bounds", [-5.5, 41.0, 10.0, 51.5])  # France fallback
+    loc = resolve_localisation(cfg.get("localisation", {}))
+    return {"wgs84_bounds": loc["wgs84_bounds"], "metric_crs": loc["metric_crs"]}

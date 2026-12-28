@@ -2,14 +2,18 @@ services:
   geodata-inspector:
     build: .
     ports:
-      - "5050:5050"
+      - "${PORT:-5050}:${PORT:-5050}"
     volumes:
       - geodata_preview:/data/geodata_preview
       - ./web_app/config.yaml:/app/web_app/config.yaml:ro
     environment:
       - PYTHONUNBUFFERED=1
-      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+      # Set SECRET_KEY (e.g. in a .env file next to this file) in production.
+      # When empty, the app generates a random per-process key and logs a warning.
+      - SECRET_KEY=${SECRET_KEY:-}
       - GEODATA_PREVIEW_DIR=/data/geodata_preview
+      - HOST=0.0.0.0
+      - PORT=${PORT:-5050}
     restart: unless-stopped
 
 volumes:

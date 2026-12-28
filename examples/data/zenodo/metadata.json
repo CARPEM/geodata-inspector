@@ -1,0 +1,60 @@
+{
+ "metadata": {
+  "upload_type": "dataset",
+  "title": "French school register samples and a school-level pupil panel (2009–2025) used to evaluate Geodata Inspector",
+  "creators": [
+   {
+    "name": "TODO: Family name, Given name",
+    "affiliation": "TODO: Affiliation",
+    "orcid": "TODO: 0000-0000-0000-0000"
+   }
+  ],
+  "description": "<p>Evaluation datasets for <a href=\"https://github.com/josephinebocquet/geodata-inspector\">Geodata Inspector</a>, a tool that profiles geospatial and tabular files (CSV, Excel, GeoJSON, Shapefile, GeoPackage, rasters). They were used to measure its performance and to test its handling of real open data, as described in the accompanying paper.</p><p><strong>Contents</strong></p><ul><li><strong>French register of schools and education establishments</strong> (<em>Annuaire de l'éducation</em>, Ministère de l'Éducation nationale): the full export of 2026-12-23 (68,549 establishments, 71 columns) and random samples of 50, 500, 5,000 and 10,000 establishments (seed 42). One row per establishment, with WGS84 coordinates.</li><li><strong>Longitudinal panel</strong>: pupil and class numbers for 353 primary schools of the 500-establishment sample, for each school year from 2009 to 2025 (5,854 rows), with coordinates joined from the register.</li><li><strong>Benchmark results</strong>: time and memory to profile each file with Geodata Inspector on a test machine and on simulated slower computers (Supplementary Table S1 of the paper, and raw results).</li><li>A data dictionary for every column, the scripts that built the samples and the panel, and checksums.</li></ul><p>The register is updated daily by its publisher and lists open establishments only; the archived export preserves the exact version used in the evaluation. All files are semicolon-separated UTF-8 CSV; column names and values are in French, as published.</p><p><strong>Sources and license.</strong> Derived from open data published on data.education.gouv.fr under the Licence Ouverte / Open Licence v2.0 (Etalab): <em>Annuaire de l'éducation</em> (DNE, Ministère de l'Éducation nationale; export of 2026-12-23) and <em>Effectifs d'élèves par école</em> (DEPP, Ministère chargé de l'éducation nationale; last updated 2026-08-27). This deposit is distributed under the same licence. See README.md for provenance, processing and limitations.</p>",
+  "access_right": "open",
+  "license": "etalab-2.0",
+  "keywords": [
+   "geospatial data",
+   "metadata extraction",
+   "data profiling",
+   "benchmark",
+   "open data",
+   "schools",
+   "France",
+   "Annuaire de l'éducation",
+   "longitudinal data",
+   "DuckDB"
+  ],
+  "version": "1.0.0",
+  "dates": [
+   {
+    "type": "Collected",
+    "start": "2026-12-23",
+    "end": "2026-12-23",
+    "description": "Download of the source datasets from data.education.gouv.fr"
+   }
+  ],
+  "related_identifiers": [
+   {
+    "identifier": "https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/",
+    "relation": "isDerivedFrom",
+    "resource_type": "dataset"
+   },
+   {
+    "identifier": "https://data.education.gouv.fr/explore/dataset/fr-en-ecoles-effectifs-nb_classes/",
+    "relation": "isDerivedFrom",
+    "resource_type": "dataset"
+   },
+   {
+    "identifier": "https://github.com/josephinebocquet/geodata-inspector",
+    "relation": "isSupplementTo",
+    "resource_type": "software"
+   },
+   {
+    "identifier": "TODO: DOI of the paper (remove this entry if not yet available)",
+    "relation": "isSupplementTo",
+    "resource_type": "publication-article"
+   }
+  ],
+  "notes": "Source data: Licence Ouverte / Open Licence v2.0 (Etalab). Attribution: Ministère de l'Éducation nationale (DNE, DEPP), data.education.gouv.fr, datasets fr-en-annuaire-education (export of 2026-12-23) and fr-en-ecoles-effectifs-nb_classes (last updated 2026-08-27)."
+ }
+}

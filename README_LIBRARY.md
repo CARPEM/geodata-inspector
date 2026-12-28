@@ -22,6 +22,8 @@ pip install -e .
 pip install -r requirements.txt
 ```
 
+`pip install -e .` installs everything the library needs. Add `[web]` for the Flask app, `[spatial]` for Moran's I (libpysal, esda) and `[dev]` for the tests.
+
 ## Module Location
 
 The library lives in `geodata_inspector/metadata.py`:
@@ -63,8 +65,12 @@ localisation:
 localisation:
   country: custom
   custom_reference_path: /path/to/my_reference.geojson
-  custom_metric_crs: 2154
+  custom_metric_crs: 2154   # optional: defaults to the file's CRS if projected in metres
 ```
+
+Or in Python: `MetadataExtractor(country="custom", reference_file="/path/to/my_reference.geojson")`. The bounds then default to the reference file's extent.
+
+`config.yaml` can also adapt any country: `wgs84_bounds` overrides its bounds and `extra_geo_keys` adds geographic key patterns. [docs/ADAPTING.md](docs/ADAPTING.md) explains what to change to use another territory, adapt a country or add a new one.
 
 ## Quick Start
 
@@ -128,7 +134,9 @@ print(f"Processed {stats['total_files']} files in {stats['total_time']:.2f}s")
 - `metric_crs` (int, optional): Explicit metric CRS EPSG code (overrides country lookup).
 - `supported_extensions` (set, optional): Set of supported file extensions.
 
-If none of these are provided, the country is read from `web_app/config.yaml` and the reference file and CRS are resolved from the `LOCALISATIONS` registry in `web_app/config.py`.
+If none of these are provided, the country is read from `web_app/config.yaml` (or the file named by `GEODATA_CONFIG`), falling back to `france`. The reference file, metric CRS, WGS84 bounds and geographic key patterns are then resolved from the `LOCALISATIONS` registry in `geodata_inspector/localisation.py`. Reference files are looked up in `reference_file/` next to the package, or in `GEODATA_REFERENCE_DIR` when it is set (needed after a non-editable `pip install .`, which does not ship the reference files).
+
+Raster files (`.tif`, `.nc`, …) are not handled by `MetadataExtractor`. Use `geodata_inspector.raster.inspect_raster` (see below).
 
 #### `extract(filepath, include_geodataframe=False)` → `MetadataResult`
 
@@ -186,7 +194,7 @@ If none of these are provided, the country is read from `web_app/config.yaml` an
 
 | Key | Description |
 |-----|-------------|
-| `Clés géographiques` | Nested table: reference area type + identified column. Patterns are country-specific (see `web_app/config.py` `LOCALISATIONS`). |
+| `Clés géographiques` | Nested table: reference area type + identified column. Patterns are country-specific (see `LOCALISATIONS` in `geodata_inspector/localisation.py`). |
 | `Géotransformation` | Detected geometry method (see values below) |
 
 **`Géotransformation` values:**
@@ -386,4 +394,4 @@ If detection returns `None`, area calculations fall back to EPSG:3857. For Frenc
 - `LIBRARY_SUMMARY.md`: Quick start guide
 - `examples/example_usage.py`: Comprehensive usage examples
 - `README.md`: Web application documentation
-- `web_app/config.py`: Full `LOCALISATIONS` registry with all country definitions
+- `geodata_inspector/localisation.py`: Full `LOCALISATIONS` registry with all country definitions

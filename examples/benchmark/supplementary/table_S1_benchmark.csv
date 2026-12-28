@@ -1,0 +1,73 @@
+profile,description,usable_cpus,cpu_quota,memory_limit_gb,duckdb_threads,file,establishments,mode,cold_s,warm_median_s,warm_min_s,warm_max_s,warm_median_csv_read_s,warm_median_geometry_s,peak_memory_mb,repeats
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_50.csv,50,library,0.259,0.232,0.231,0.239,0.05,0.04,262,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_50.csv,50,web upload,0.266,0.237,0.235,0.247,,,300,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_500.csv,500,library,0.294,0.265,0.260,0.296,0.07,0.04,264,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_500.csv,500,web upload,0.308,0.282,0.277,0.292,,,305,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_5000.csv,5000,library,0.368,0.350,0.340,0.364,0.12,0.06,294,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_5000.csv,5000,web upload,0.449,0.370,0.362,0.389,,,328,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_10000.csv,10000,library,0.442,0.410,0.407,0.426,0.16,0.09,312,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_10000.csv,10000,web upload,0.489,0.459,0.449,0.483,,,348,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_68549.csv,68549,library,1.077,1.042,1.027,1.123,0.49,0.33,594,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,annuaire_education_68549.csv,68549,web upload,1.181,1.166,1.138,1.224,,,645,7
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,,,start-up (library),0.353,0.367,0.353,0.383,,,,5
+host,"Host machine, no limits (Python 3.12 venv)",22,,,22,,,start-up (web app),0.438,0.436,0.427,0.455,,,,5
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_50.csv,50,library,0.260,0.239,0.228,0.247,0.05,0.04,264,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_50.csv,50,web upload,0.287,0.248,0.237,0.251,,,301,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_500.csv,500,library,0.291,0.269,0.264,0.271,0.07,0.04,269,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_500.csv,500,web upload,0.335,0.292,0.283,0.302,,,308,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_5000.csv,5000,library,0.384,0.350,0.340,0.364,0.12,0.07,294,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_5000.csv,5000,web upload,0.432,0.384,0.373,0.415,,,331,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_10000.csv,10000,library,0.451,0.424,0.409,0.434,0.17,0.09,306,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_10000.csv,10000,web upload,0.514,0.467,0.463,0.479,,,353,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_68549.csv,68549,library,1.157,1.054,1.032,1.086,0.51,0.34,621,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,annuaire_education_68549.csv,68549,web upload,1.230,1.176,1.146,1.237,,,676,7
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,,,start-up (library),0.607,0.582,0.565,0.591,,,,5
+docker-unlimited,"Docker image, no limits (22 logical CPUs, 62 GB)",22,,,22,,,start-up (web app),0.710,0.693,0.675,0.714,,,,5
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_50.csv,50,library,0.410,0.376,0.371,0.411,0.12,0.06,261,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_50.csv,50,web upload,0.512,0.394,0.384,0.415,,,299,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_500.csv,500,library,0.463,0.451,0.420,0.460,0.18,0.06,264,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_500.csv,500,web upload,0.527,0.471,0.443,0.479,,,305,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_5000.csv,5000,library,0.611,0.572,0.541,0.581,0.26,0.10,292,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_5000.csv,5000,web upload,0.741,0.602,0.598,0.644,,,330,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_10000.csv,10000,library,0.707,0.664,0.653,0.695,0.30,0.13,316,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_10000.csv,10000,web upload,0.837,0.722,0.715,0.805,,,354,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_68549.csv,68549,library,1.630,1.623,1.613,1.649,0.84,0.49,599,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,annuaire_education_68549.csv,68549,web upload,1.900,1.814,1.764,1.912,,,627,7
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,,,start-up (library),0.828,0.827,0.822,0.832,,,,5
+laptop-4e,"4 efficiency cores (3.8 GHz), 8 GB RAM",4,,8,4,,,start-up (web app),1.015,1.014,0.987,1.018,,,,5
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_50.csv,50,library,0.662,0.616,0.457,0.626,0.35,0.06,262,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_50.csv,50,web upload,0.715,0.621,0.465,0.632,,,296,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_500.csv,500,library,0.686,0.656,0.652,0.662,0.39,0.06,264,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_500.csv,500,web upload,0.783,0.686,0.685,0.691,,,306,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_5000.csv,5000,library,0.825,0.776,0.765,0.781,0.46,0.09,282,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_5000.csv,5000,web upload,0.929,0.836,0.708,0.844,,,323,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_10000.csv,10000,library,0.920,0.879,0.726,0.893,0.53,0.13,304,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_10000.csv,10000,web upload,1.038,0.947,0.786,0.988,,,342,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_68549.csv,68549,library,1.910,1.870,1.858,1.875,1.10,0.48,548,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,annuaire_education_68549.csv,68549,web upload,2.142,2.070,2.050,2.167,,,618,7
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,,,start-up (library),0.827,0.824,0.819,0.861,,,,5
+lowend-2e,"2 efficiency cores (3.8 GHz), 4 GB RAM",2,,4,2,,,start-up (web app),1.018,1.008,1.005,1.015,,,,5
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_50.csv,50,library,1.199,1.142,1.138,1.155,0.53,0.09,259,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_50.csv,50,web upload,1.298,1.159,1.153,1.185,,,296,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_500.csv,500,library,1.256,1.211,1.198,1.227,0.58,0.10,260,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_500.csv,500,web upload,1.372,1.254,1.240,1.286,,,300,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_5000.csv,5000,library,1.426,1.370,1.363,1.394,0.69,0.13,272,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_5000.csv,5000,web upload,1.595,1.461,1.453,1.517,,,313,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_10000.csv,10000,library,1.590,1.514,1.510,1.541,0.79,0.16,284,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_10000.csv,10000,web upload,1.738,1.611,1.592,1.662,,,324,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_68549.csv,68549,library,2.914,2.803,2.779,2.833,1.65,0.49,459,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,annuaire_education_68549.csv,68549,web upload,3.206,3.097,3.087,3.226,,,472,7
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,,,start-up (library),1.515,1.517,1.501,1.527,,,,5
+old-1lp,"1 low-power core (2.5 GHz), 2 GB RAM",1,,2,1,,,start-up (web app),1.857,1.816,1.809,1.832,,,,5
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_50.csv,50,library,2.517,2.501,2.424,2.602,1.11,0.21,254,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_50.csv,50,web upload,2.804,2.681,2.505,2.705,,,291,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_500.csv,500,library,2.870,2.706,2.628,2.787,1.27,0.21,256,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_500.csv,500,web upload,3.002,2.813,2.776,2.915,,,296,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_5000.csv,5000,library,3.215,3.093,2.986,3.169,1.51,0.29,269,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_5000.csv,5000,web upload,3.618,3.276,3.194,3.512,,,306,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_10000.csv,10000,library,3.488,3.375,3.299,3.583,1.70,0.38,280,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_10000.csv,10000,web upload,3.900,3.611,3.498,3.905,,,320,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_68549.csv,68549,library,6.669,6.405,6.238,6.427,3.70,1.13,454,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,annuaire_education_68549.csv,68549,web upload,7.245,7.009,6.707,7.286,,,461,7
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,,,start-up (library),3.233,3.202,3.186,3.285,,,,5
+minimal-half-lp,"50% of 1 low-power core (2.5 GHz), 2 GB RAM",1,0.50,2,1,,,start-up (web app),3.840,3.919,3.880,3.977,,,,5

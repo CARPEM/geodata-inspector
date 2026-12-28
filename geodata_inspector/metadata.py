@@ -8,10 +8,10 @@ A Python library for extracting comprehensive metadata from various file formats
 - Automatic geometry detection and spatial metrics
 
 Usage:
-    from geodata_metadata import MetadataExtractor
+    from geodata_inspector import MetadataExtractor
 
     # Initialize extractor
-    extractor = MetadataExtractor(reference_file="data/regions.geojson")
+    extractor = MetadataExtractor(country="france")  # or reference_file="data/regions.geojson"
 
     # Extract metadata from a single file
     metadata = extractor.extract("data/file.csv")
@@ -35,6 +35,27 @@ import geopandas as gpd
 
 # Import the DuckDB inspector
 from . import core as inspector
+from .localisation import resolve_localisation
+
+
+def _read_localisation_config() -> Dict[str, Any]:
+    """
+    Return the `localisation` section of the web app config, if one is found.
+    Looks at $GEODATA_CONFIG, then web_app/config.yaml next to the package
+    (source checkout / editable install). Returns {} when none is available.
+    """
+    candidates = [os.environ.get("GEODATA_CONFIG"),
+                  os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "web_app", "config.yaml")]
+    for path in candidates:
+        if path and os.path.exists(path):
+            try:
+                import yaml
+                with open(path, "r", encoding="utf-8") as f:
+                    return (yaml.safe_load(f) or {}).get("localisation", {}) or {}
+            except Exception as e:
+                print(f"⚠ Warning: Could not read config {path}: {e}")
+    return {}
 from dataclasses import dataclass
 from typing import Dict, Any, Optional
 
@@ -115,34 +136,69 @@ class MetadataExtractor:
         - Spatial metrics calculation
 
     Args:
-        reference_file: Optional path to reference GeoJSON for coverage calculations
+        country: Country key from the LOCALISATIONS registry (france, uk, germany,
+                 italy, spain, usa, europe) or "custom". Defaults to the country set
+                 in web_app/config.yaml (or $GEODATA_CONFIG), else France. With
+                 "custom", give reference_file (and optionally metric_crs): the
+                 WGS84 bounds come from the reference file's extent.
+        reference_file: Explicit path to a reference GeoJSON (overrides the country lookup)
+        metric_crs: Explicit metric CRS EPSG code (overrides the country lookup)
         supported_extensions: Set of supported file extensions (default: auto-detect)
     """
 
     DEFAULT_SUPPORTED_EXTENSIONS = {'.csv', '.xlsx', '.geojson', '.json', '.shp', '.gpkg', '.txt'}
+    RASTER_EXTENSIONS = {'.tif', '.tiff', '.img', '.jp2', '.asc', '.hgt', '.nc'}
 
-    def __init__(self, reference_file: Optional[str] = None,
+    def __init__(self, country: Optional[str] = None,
+                 reference_file: Optional[str] = None,
+                 metric_crs: Optional[int] = None,
                  supported_extensions: Optional[set] = None):
         """
         Initialize the metadata extractor.
 
         Args:
+            country: Country key (see class docstring). Read from config.yaml when omitted.
             reference_file: Path to reference GeoJSON file (e.g., regions.geojson)
+            metric_crs: EPSG code used for area / coverage calculations
             supported_extensions: Set of file extensions to support
         """
         self.gdf_reference = None
         self.supported_extensions = supported_extensions or self.DEFAULT_SUPPORTED_EXTENSIONS
 
-        # Load reference data if provided
+        loc_cfg = dict(_read_localisation_config())
+        if country and country.lower() != (loc_cfg.get("country") or "france").lower():
+            # Another country than the configured one: config overrides
+            # (wgs84_bounds, extra_geo_keys, custom_*) do not apply to it.
+            loc_cfg = {"country": country}
+        if (loc_cfg.get("country") or "").lower() == "custom":
+            # Explicit arguments define the custom localisation (bounds and, when
+            # not given, the metric CRS are then derived from the reference file)
+            if reference_file:
+                loc_cfg["custom_reference_path"] = reference_file
+            if metric_crs:
+                loc_cfg["custom_metric_crs"] = metric_crs
+        loc = resolve_localisation(loc_cfg)
+        self.country = loc["country"]
+        self.wgs84_bounds = loc["wgs84_bounds"]
+        self.geo_key_patterns = loc["geo_keys"]
+        if reference_file is None:
+            reference_file = loc["reference_path"] or None
+        metric_crs = metric_crs or loc["metric_crs"]
+
+        self.metric_crs = int(metric_crs)
+        self.reference_file = reference_file
+
+        # Load reference data if available
         if reference_file and os.path.exists(reference_file):
             try:
-                self.gdf_reference = gpd.read_file(reference_file).to_crs(epsg=2154)
+                self.gdf_reference = gpd.read_file(reference_file).to_crs(epsg=self.metric_crs)
                 print(f"✓ Loaded reference data: {reference_file}")
             except Exception as e:
                 print(f"⚠ Warning: Could not load reference file: {e}")
                 self.gdf_reference = None
         elif reference_file:
-            print(f"⚠ Warning: Reference file not found: {reference_file}")
+            print(f"⚠ Warning: Reference file not found: {reference_file} "
+                  f"(coverage metrics disabled; set GEODATA_REFERENCE_DIR or pass reference_file=)")
 
     def extract(self, filepath: str, include_geodataframe: bool = False) -> MetadataResult:
         """
@@ -165,9 +221,11 @@ class MetadataExtractor:
         # Check if file extension is supported
         ext = os.path.splitext(filepath)[-1].lower()
         if ext not in self.supported_extensions:
+            hint = (" (raster files are handled by geodata_inspector.raster.inspect_raster)"
+                    if ext in self.RASTER_EXTENSIONS else "")
             return MetadataResult(
                 filepath=filepath,
-                error=f"Unsupported file extension: {ext}",
+                error=f"Unsupported file extension: {ext}{hint}",
                 elapsed_time=0
             )
 
@@ -179,7 +237,10 @@ class MetadataExtractor:
 
         try:
             # Inspect the file
-            inspector.inspect_file(filepath, self.gdf_reference)
+            inspector.inspect_file(filepath, self.gdf_reference,
+                                   geo_key_patterns=self.geo_key_patterns,
+                                   wgs84_bounds=self.wgs84_bounds,
+                                   metric_crs=self.metric_crs)
             elapsed_time = time.time() - start_time
 
             # Get metadata

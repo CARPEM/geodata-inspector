@@ -1,5 +1,7 @@
 # Geodata Inspector - DuckDB Optimized
-# Python dependencies for geodata inspection and spatial analysis
+# Mirrors pyproject.toml: dependencies + [web] + [spatial].
+# Keep both in sync (tests/test_packaging.py checks it).
+# For exact, reproducible versions use requirements.lock instead.
 
 # Core data processing
 duckdb>=0.9.0
@@ -12,6 +14,7 @@ geopandas>=0.14.0
 shapely>=2.0.0
 pyproj>=3.6.0
 fiona>=1.9.0
+rtree>=1.0.0           # Spatial indexing
 
 # File format support
 openpyxl>=3.1.0        # Excel .xlsx files
@@ -22,11 +25,10 @@ pyarrow>=14.0.0        # GeoParquet export
 rasterio>=1.3.0        # Raster file reading (GeoTIFF, IMG, JP2, ASC, HGT, NetCDF)
 Pillow>=10.0.0         # Raster thumbnail generation
 
-# Web application
+# Web application  [web]
 flask>=3.0.0
 gunicorn>=21.0.0       # Production WSGI server
 
-# Spatial operations (optional but recommended)
-rtree>=1.0.0           # Spatial indexing
+# Spatial statistics  [spatial]
 libpysal>=4.9.0        # Spatial weights for Moran's I
 esda>=2.5.0            # Exploratory spatial data analysis

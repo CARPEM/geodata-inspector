@@ -4,10 +4,13 @@ import sys
 # ── PROJ database conflict fix ────────────────────────────────────────────────
 # PostgreSQL/PostGIS installs its own (old) PROJ database which shadows the
 # conda env's PROJ. Force the correct path before any pyproj/rasterio import.
-_PROJ_CONDA = os.path.join(sys.prefix, "Library", "share", "proj")
-if os.path.isdir(_PROJ_CONDA):
-    os.environ["PROJ_DATA"] = _PROJ_CONDA
-    os.environ["PROJ_LIB"]  = _PROJ_CONDA
+# Conda layouts: Windows uses <prefix>/Library/share/proj, Linux/macOS <prefix>/share/proj.
+for _PROJ_CONDA in (os.path.join(sys.prefix, "Library", "share", "proj"),
+                    os.path.join(sys.prefix, "share", "proj")):
+    if os.path.isfile(os.path.join(_PROJ_CONDA, "proj.db")):
+        os.environ["PROJ_DATA"] = _PROJ_CONDA
+        os.environ["PROJ_LIB"]  = _PROJ_CONDA
+        break
 # ─────────────────────────────────────────────────────────────────────────────
 
 import tempfile
@@ -24,23 +27,32 @@ import numpy as np
 import pandas as pd
 from concurrent.futures import ThreadPoolExecutor
 import threading
-import yaml
 
-# Ajoute la racine du repo au path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+# Make both the repo root (geodata_inspector) and web_app/ (config) importable,
+# whether started as `python web_app/app.py` or `gunicorn web_app.app:app`.
+_WEB_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+for _p in (os.path.dirname(_WEB_APP_DIR), _WEB_APP_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 # Use DuckDB-optimized inspector for better performance
 import geodata_inspector.core as inspector
-from config import get_config, get_reference_info, get_ui_labels
+from config import get_config, get_reference_info, get_ui_labels, SUPPORTED_LANGUAGES
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "geodata-inspector-secret-key")
+_secret_key = os.environ.get("SECRET_KEY")
+if not _secret_key:
+    # Never fall back to a public, well-known key: generate a per-process one.
+    _secret_key = os.urandom(32).hex()
+    print("[Config] WARNING: SECRET_KEY not set; using a random key for this process. "
+          "Set SECRET_KEY in production.")
+app.secret_key = _secret_key
 app.config["JSON_SORT_KEYS"] = False  # Preserve column order in JSON responses
 
 # Load configuration
 _cfg = get_config()
-_reference_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "reference_file")
-_ref_info = get_reference_info(_cfg, _reference_dir)
+# Reference files: $GEODATA_REFERENCE_DIR, else <repo>/reference_file
+_ref_info = get_reference_info(_cfg)
 UI = get_ui_labels(_cfg)
 
 from config import get_config, get_reference_info, get_result_key_translations, get_geo_key_patterns, get_localisation_params
@@ -67,6 +79,29 @@ else:
 _preview_dir_env = os.environ.get("GEODATA_PREVIEW_DIR")
 PREVIEW_DIR = _preview_dir_env if _preview_dir_env and os.path.isdir(_preview_dir_env) \
               else tempfile.mkdtemp(prefix="geodata_preview_")
+
+# The UI language chosen via /set_language is kept in memory. When a persistent,
+# writable GEODATA_PREVIEW_DIR is configured it is also saved there, so it
+# survives restarts. config.yaml is never written (it may be read-only/tracked).
+_LANGUAGE_FILE = os.path.join(_preview_dir_env, "language.txt") \
+                 if _preview_dir_env and os.path.isdir(_preview_dir_env) else None
+
+
+def _apply_language(lang):
+    global UI, RESULT_TRANSLATIONS
+    _cfg["language"] = lang
+    UI = get_ui_labels(_cfg)
+    RESULT_TRANSLATIONS = get_result_key_translations(_cfg)
+
+
+if _LANGUAGE_FILE and os.path.isfile(_LANGUAGE_FILE):
+    try:
+        with open(_LANGUAGE_FILE, "r", encoding="utf-8") as _f:
+            _saved_lang = _f.read().strip()
+        if _saved_lang in SUPPORTED_LANGUAGES:
+            _apply_language(_saved_lang)
+    except OSError as _e:
+        print(f"[Config] Could not read saved language: {_e}")
 last_preview_path = {"path": None, "ext": None}
 
 # Batch processing state
@@ -360,29 +395,22 @@ def index():
 
 @app.route("/set_language/<lang>", methods=["POST"])
 def set_language(lang):
-    global _cfg, UI, RESULT_TRANSLATIONS, GEO_KEY_PATTERNS, WGS84_BOUNDS, METRIC_CRS
-    _loc_params = get_localisation_params(_cfg)
-    WGS84_BOUNDS = _loc_params["wgs84_bounds"]
-    METRIC_CRS = _loc_params["metric_crs"]
-    
-    if lang not in ("fr", "en"):
+    if lang not in SUPPORTED_LANGUAGES:
         return jsonify({"ok": False, "error": "Unsupported language"}), 400
     try:
-        _cfg["language"] = lang
-        UI = get_ui_labels(_cfg)
-        RESULT_TRANSLATIONS = get_result_key_translations(_cfg)
-        # Also write to config.yaml so it persists across restarts
-        config_path = os.path.join(os.path.dirname(__file__), "config.yaml")
-        if os.path.exists(config_path):
-            with open(config_path, "r", encoding="utf-8") as f:
-                current = yaml.safe_load(f) or {}
-            current["language"] = lang
-            with open(config_path, "w", encoding="utf-8") as f:
-                yaml.dump(current, f, allow_unicode=True, default_flow_style=False)
-        return jsonify({"ok": True})
+        _apply_language(lang)
     except Exception as e:
         traceback.print_exc()
         return jsonify({"ok": False, "error": str(e)}), 500
+    persisted = False
+    if _LANGUAGE_FILE:
+        try:
+            with open(_LANGUAGE_FILE, "w", encoding="utf-8") as f:
+                f.write(lang)
+            persisted = True
+        except OSError as e:
+            print(f"[Config] Could not persist language: {e}")
+    return jsonify({"ok": True, "persisted": persisted})
         
     
 def _inspect_any_file_for_batch(filepath):
@@ -1856,19 +1884,3 @@ if __name__ == "__main__":
     print(f"  Server       : http://{_host}:{_port}/")
     print("=" * 70)
     app.run(debug=_debug, host=_host, port=_port)
-    
-# if __name__ == "__main__":
-#     print("=" * 70)
-#     print("Geodata Inspector - DuckDB-Optimized Version")
-#     print("=" * 70)
-#     print("Features:")
-#     print("  - Fast CSV/Excel processing with DuckDB")
-#     print("  - LineString geometry detection (road networks, etc.)")
-#     print("  - Point, LineString, and Polygon support")
-#     print("  - French decimal separator handling")
-#     print("  - Automatic CRS detection and transformation")
-#     print("=" * 70)
-#     print("\nStarting web server...")
-#     print("Open http://10.149.201.62:5050/ in your browser")
-#     print("=" * 70) #http://10.149.201.62/ #127.0.0.1
-#     app.run(debug=True, host="10.149.201.62", port=5050)

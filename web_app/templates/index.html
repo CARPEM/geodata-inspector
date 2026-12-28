@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ UI.page_title }}</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='geodataInspectorLOGO.svg') }}">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
-    <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <!-- Front-end libraries are served locally (web_app/static/vendor) so the UI works offline. -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.css') }}" />
+    <script src="{{ url_for('static', filename='vendor/turf/turf.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.js') }}"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f7fa; color: #333; }
@@ -446,6 +447,10 @@
         }
         /* Make Flatpickr inputs match existing dt-date-input style */
         .flatpickr-input { width: 132px; }
+        .basemap-offline-notice {
+            background: rgba(255,255,255,0.9); padding: 3px 8px; border-radius: 4px;
+            font-size: 0.75rem; color: #546e7a; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
 
         .dt-brush-overlay { cursor: crosshair; }
         .dt-brush-sel { pointer-events: none; }
@@ -702,9 +707,9 @@
         </div>
     </div>
 
-    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet-draw/leaflet.draw.css') }}" />
+    <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/leaflet-draw/leaflet.draw.js') }}"></script>
 
     <script>
         const UI = {{ UI | tojson }};
@@ -1781,6 +1786,25 @@
             }
         }
         // ── Map ───────────────────────────────────────────────────────────
+        // OpenStreetMap tiles need internet access. Offline, the tiles fail but
+        // the dataset layers are still drawn; show a short note on the map.
+        function addBasemap(targetMap, attribution) {
+            const layer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution });
+            let noticeShown = false;
+            layer.on('tileerror', () => {
+                if (noticeShown) return;
+                noticeShown = true;
+                const notice = L.control({ position: 'bottomleft' });
+                notice.onAdd = () => {
+                    const div = L.DomUtil.create('div', 'basemap-offline-notice');
+                    div.textContent = UI.map_basemap_offline || 'Basemap unavailable (offline)';
+                    return div;
+                };
+                notice.addTo(targetMap);
+            });
+            return layer.addTo(targetMap);
+        }
+
         function displayMap(mapData) {
             if (map) { map.remove(); }
             mapDiv.style.display = 'block';
@@ -1790,9 +1814,7 @@
                 (mapData.bounds ? [(mapData.bounds[0][0]+mapData.bounds[1][0])/2,
                                    (mapData.bounds[0][1]+mapData.bounds[1][1])/2] : [0, 0]);
             map = L.map('map').setView(center, 6);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            }).addTo(map);
+            addBasemap(map, '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors');
 
             // ── Vector data ──────────────────────────────────────────────
             if (mapData.geojson) {
@@ -2384,9 +2406,7 @@
     function _initMiniMap() {
         if (_expState.miniMap) return;
         _expState.miniMap = L.map('expMiniMap').setView([48.85775, 2.33942], 10);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '© OpenStreetMap'
-        }).addTo(_expState.miniMap);
+        addBasemap(_expState.miniMap, '© OpenStreetMap');
 
         // ── Overlay the dataset so the user can see what they're filtering ──
         if (_currentMapData) {

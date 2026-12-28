@@ -3,8 +3,14 @@ localisation:
   country: france
   custom_metric_crs: null
   custom_reference_path: ''
+  # Optional local adaptations (see docs/ADAPTING.md):
+  # wgs84_bounds: [-180, -90, 180, 90]   # override the country's bounds
+  # extra_geo_keys:                       # add geographic key patterns
+  #   - label: "Code UAI (établissement)"
+  #     patterns: ["uai", "numero_ecole"]
+  #     value_format: "^\\d{7}[A-Z]$"
 server:
   debug: false
-  host: 10.149.201.62
+  host: localhost
   max_upload_size_mb: null
   port: 5050

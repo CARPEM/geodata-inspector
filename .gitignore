@@ -41,6 +41,11 @@ env/
 # Data files (comment out if you want to include small test data)
 # data/
 *.csv
+# Sample data shipped with the examples (the full register export stays ignored)
+!examples/data/annuaire_education_[0-9]*.csv
+!examples/data/ecoles_effectifs_*.csv
+!examples/data/zenodo/data_dictionary.csv
+!examples/benchmark/supplementary/table_S1_benchmark.csv
 *.xlsx
 *.shp
 *.shx
@@ -65,3 +70,7 @@ test_output.*
 
 add_extraction_result.py
 diagnose_excel.py
+web_app/config.local.yaml
+
+# Zenodo deposit folder built by examples/data/zenodo/build_deposit.py
+examples/data/zenodo/upload/

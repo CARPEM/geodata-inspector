@@ -32,7 +32,7 @@ geodata_inspector/
 │   └── europe_geographic.geojson
 └── web_app/                        ← Flask web application
     ├── app.py
-    ├── config.py                   ← LOCALISATIONS registry + config loader
+    ├── config.py                   ← config loader (LOCALISATIONS lives in geodata_inspector/localisation.py)
     ├── config.yaml                 ← User configuration
     └── templates/
         └── index.html

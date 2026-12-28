@@ -1,0 +1,9 @@
+Third-party front-end libraries, served locally so the web UI works offline.
+Each folder keeps the library's license file.
+
+leaflet       1.9.4   BSD-2-Clause  npm: leaflet@1.9.4       (dist/leaflet.js, leaflet.css, images/)
+leaflet-draw  1.0.4   MIT           npm: leaflet-draw@1.0.4  (dist/leaflet.draw.js, leaflet.draw.css, images/)
+turf          6.5.0   MIT           npm: @turf/turf@6.5.0    (turf.min.js)
+flatpickr     4.6.13  MIT           npm: flatpickr@4.6.13    (dist/flatpickr.min.js, flatpickr.min.css)
+
+To update: `npm pack <name>@<version>`, extract, and copy the files listed above.

@@ -1,0 +1,165 @@
+# Exact versions for Python 3.11 on Linux x86_64 (used by the Docker image).
+# Regenerate after editing requirements.txt:
+#   uv pip compile requirements.txt --python-version 3.11 --python-platform x86_64-manylinux_2_28 --no-header -o requirements.lock
+affine==3.0.1
+    # via rasterio
+attrs==26.1.0
+    # via
+    #   affine
+    #   fiona
+    #   rasterio
+beautifulsoup4==4.15.0
+    # via libpysal
+blinker==1.9.0
+    # via flask
+certifi==2026.11.20
+    # via
+    #   fiona
+    #   pyogrio
+    #   pyproj
+    #   rasterio
+    #   requests
+chardet==7.7.0
+    # via
+    #   -r requirements.txt
+    #   clevercsv
+charset-normalizer==3.5.3
+    # via requests
+clevercsv==0.8.5
+    # via -r requirements.txt
+click==8.5.1
+    # via
+    #   click-plugins
+    #   cligj
+    #   fiona
+    #   flask
+    #   rasterio
+click-plugins==1.1.1.2
+    # via
+    #   fiona
+    #   rasterio
+cligj==0.7.2
+    # via
+    #   fiona
+    #   rasterio
+cloudpickle==3.1.3
+    # via joblib
+duckdb==2.0.1
+    # via -r requirements.txt
+esda==2.9.0
+    # via -r requirements.txt
+et-xmlfile==2.0.0
+    # via openpyxl
+fiona==1.10.1
+    # via -r requirements.txt
+flask==3.1.3
+    # via -r requirements.txt
+geopandas==1.2.1
+    # via
+    #   -r requirements.txt
+    #   esda
+    #   libpysal
+gunicorn==27.0.1
+    # via -r requirements.txt
+idna==3.22
+    # via requests
+itsdangerous==2.2.0
+    # via flask
+jinja2==3.1.6
+    # via
+    #   flask
+    #   libpysal
+joblib==1.6.0
+    # via scikit-learn
+libpysal==4.14.1
+    # via
+    #   -r requirements.txt
+    #   esda
+markupsafe==3.0.4
+    # via
+    #   flask
+    #   jinja2
+    #   werkzeug
+narwhals==2.31.0
+    # via scikit-learn
+numpy==2.4.6
+    # via
+    #   -r requirements.txt
+    #   esda
+    #   geopandas
+    #   libpysal
+    #   pandas
+    #   pyogrio
+    #   rasterio
+    #   scikit-learn
+    #   scipy
+    #   shapely
+openpyxl==3.1.5
+    # via -r requirements.txt
+packaging==26.4
+    # via
+    #   clevercsv
+    #   geopandas
+    #   libpysal
+    #   pyogrio
+pandas==3.1.2
+    # via
+    #   -r requirements.txt
+    #   esda
+    #   geopandas
+    #   libpysal
+pillow==13.0.0
+    # via -r requirements.txt
+platformdirs==4.16.0
+    # via libpysal
+pyarrow==27.0.0
+    # via -r requirements.txt
+pyogrio==0.13.0
+    # via geopandas
+pyparsing==3.3.4
+    # via rasterio
+pyproj==3.7.2
+    # via
+    #   -r requirements.txt
+    #   geopandas
+python-calamine==0.11.0
+    # via -r requirements.txt
+python-dateutil==4.0.0
+    # via pandas
+pyyaml==6.0.5
+    # via -r requirements.txt
+rasterio==1.4.4
+    # via -r requirements.txt
+regex==2026.12.19
+    # via clevercsv
+requests==2.34.2
+    # via libpysal
+rtree==1.4.1
+    # via -r requirements.txt
+scikit-learn==1.9.1
+    # via
+    #   esda
+    #   libpysal
+scipy==1.17.1
+    # via
+    #   esda
+    #   libpysal
+    #   scikit-learn
+shapely==2.2.0
+    # via
+    #   -r requirements.txt
+    #   esda
+    #   geopandas
+    #   libpysal
+soupsieve==2.10
+    # via beautifulsoup4
+threadpoolctl==3.8.0
+    # via scikit-learn
+typing-extensions==4.16.0
+    # via beautifulsoup4
+tzdata==2026.6
+    # via python-dateutil
+urllib3==2.8.1
+    # via requests
+werkzeug==3.1.9
+    # via flask
