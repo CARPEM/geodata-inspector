@@ -291,7 +291,7 @@ A **Spatial filter** panel is available on the map: draw a buffer zone or a poly
 
 #### CRS override
 
-If the map shows data in the wrong location, use the **Reprojection** widget below the map to enter the correct EPSG code. For raster files, a dedicated `/raster_remap` endpoint re-inspects with the overridden CRS.
+If the map shows data in the wrong location, use the **Reprojection** widget below the map to enter the correct EPSG code. For raster files, a dedicated `/raster_remap` endpoint re-inspects with the overridden CRS. Exports and the filtered preview then use the corrected CRS, until another file is uploaded. The metrics in the report are not recomputed.
 
 ### 2. Python Library
 
@@ -499,6 +499,8 @@ If the reference file for the configured country is missing from `reference_file
 Select all components together (`.shp`, `.shx`, `.dbf`, `.prj`) in the upload panel.
 
 ### CRS Detection
+
+The CRS declared in a vector file (Shapefile `.prj`, GeoPackage or GeoJSON metadata) is reported as is. It is inferred from the coordinates, as described below, for tabular files, for files that declare none, and for files that declare degrees but hold coordinates in metres.
 
 Coordinates that all lie within ±180° / ±90° are read as WGS84 longitude/latitude (EPSG:4326), even when the data spans distant territories such as the French overseas departments. Projected coordinates are matched against known national CRSs; when several fit about equally well (Lambert 93 values also look like Web Mercator or UTM metres), the configured country's metric CRS is chosen, so French Lambert 93 data is detected as EPSG:2154. Use the **Reprojection** widget on the map to override the detected CRS manually.
 

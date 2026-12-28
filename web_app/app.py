@@ -102,7 +102,8 @@ if _LANGUAGE_FILE and os.path.isfile(_LANGUAGE_FILE):
             _apply_language(_saved_lang)
     except OSError as _e:
         print(f"[Config] Could not read saved language: {_e}")
-last_preview_path = {"path": None, "ext": None}
+# crs_override: EPSG code entered in the Reprojection panel for this file, used by exports
+last_preview_path = {"path": None, "ext": None, "crs_override": None}
 
 # Batch processing state
 batch_state = {
@@ -125,6 +126,8 @@ batch_executor = ThreadPoolExecutor(max_workers=1)
 VECTOR_EXTENSIONS = {".csv", ".txt", ".xlsx", ".geojson", ".json", ".shp", ".gpkg", ".zip"}
 RASTER_EXTENSIONS = {".tif", ".tiff", ".img", ".jp2", ".asc", ".hgt", ".nc"}
 ALLOWED_EXTENSIONS = VECTOR_EXTENSIONS | RASTER_EXTENSIONS
+# Files that go with a Shapefile or raster of the same name
+COMPANION_EXTENSIONS = {".shx", ".dbf", ".prj", ".cpg", ".qpj", ".hdr", ".tfw", ".wld"}
 
 
 def _check_raster_write_drivers():
@@ -515,17 +518,6 @@ def upload():
             sidecar_path = os.path.join(tmpdir, sidecar.filename)
             sidecar.save(sidecar_path)
             
-        # Save preview for later export (use secure name on disk; keep original for download)
-        from werkzeug.utils import secure_filename as _secure
-        _safe_name   = _secure(file.filename) or f"upload{ext}"
-        preview_copy = os.path.join(PREVIEW_DIR, _safe_name)
-        shutil.copy2(saved_path, preview_copy)
-        # Strip extension for use as download basename (original name, readable)
-        _orig_stem = os.path.splitext(file.filename)[0]
-        last_preview_path["path"]          = preview_copy
-        last_preview_path["ext"]           = ext
-        last_preview_path["original_stem"] = _orig_stem
-        
         # If zip, extract and find the data file inside
         filepath_to_inspect = saved_path
         if ext == ".zip":
@@ -534,6 +526,10 @@ def upload():
                 return jsonify({
                     "error": "ZIP archive does not contain a supported data file (CSV, XLSX, GeoJSON, SHP, GPKG, GeoTIFF, NC…)."
                 }), 400
+
+        # Keep the inspected file (extracted from the ZIP if needed) for preview and export
+        _keep_for_export(filepath_to_inspect if os.path.isfile(filepath_to_inspect) else saved_path,
+                         original_stem=os.path.splitext(file.filename)[0])
 
         # ── Branch: raster vs vector/tabular ─────────────────────────────
         actual_ext = os.path.splitext(filepath_to_inspect)[1].lower()
@@ -612,6 +608,45 @@ def upload():
 
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def _keep_for_export(src_path, original_stem):
+    """
+    Copy an uploaded data file, with its companion files (.shx, .dbf, .prj…),
+    to PREVIEW_DIR/last_upload so that preview and export can read it again.
+    The folder only ever holds the last upload: a companion file left by a
+    previous one would otherwise be read with the new file.
+    """
+    from werkzeug.utils import secure_filename
+    keep_dir = os.path.join(PREVIEW_DIR, "last_upload")
+    shutil.rmtree(keep_dir, ignore_errors=True)
+    os.makedirs(keep_dir, exist_ok=True)
+
+    src_dir, src_name = os.path.split(src_path)
+    stem, ext = os.path.splitext(src_name)
+    # Safe name on disk; the original one is kept for downloads
+    safe_stem = secure_filename(stem) or "upload"
+    for name in os.listdir(src_dir):
+        path = os.path.join(src_dir, name)
+        name_stem, name_ext = os.path.splitext(name)
+        is_companion = name_stem == stem and name_ext.lower() in COMPANION_EXTENSIONS
+        if os.path.isfile(path) and (name == src_name or is_companion):
+            shutil.copy2(path, os.path.join(keep_dir, safe_stem + name_ext.lower()))
+
+    last_preview_path.update({
+        "path":          os.path.join(keep_dir, safe_stem + ext.lower()),
+        "ext":           ext.lower(),
+        "original_stem": original_stem,
+        "crs_override":  None,
+    })
+
+
+def _apply_crs_override(gdf):
+    """Reinterpret the coordinates in the CRS entered in the Reprojection panel, if any."""
+    epsg = last_preview_path.get("crs_override")
+    if epsg and isinstance(gdf, gpd.GeoDataFrame) and gdf.active_geometry_name is not None:
+        return gdf.set_crs(epsg=epsg, allow_override=True)
+    return gdf
 
 
 def _handle_zip(zip_path, extract_dir):
@@ -1303,7 +1338,11 @@ def _read_full_gdf(path, ext):
     try:
         # ── Native geo formats ────────────────────────────────────────────
         if ext in (".geojson", ".json", ".shp", ".gpkg"):
-            return gpd.read_file(path)
+            gdf = gpd.read_file(path)
+            # The map's CRS replaces a missing one, or degrees declared for data in metres
+            if inspector.last_gdf is not None and inspector.last_gdf.crs is not None:
+                gdf = gdf.set_crs(inspector.last_gdf.crs, allow_override=True)
+            return _apply_crs_override(gdf)
 
         # ── Tabular formats ───────────────────────────────────────────────
         if ext == ".xlsx":
@@ -1342,8 +1381,8 @@ def _read_full_gdf(path, ext):
             lats = pd.to_numeric(df[lat_col], errors="coerce")
             lons = pd.to_numeric(df[lon_col], errors="coerce")
             geometry = gpd.points_from_xy(lons, lats)
-            return gpd.GeoDataFrame(df, geometry=geometry,
-                                    crs=src_crs or "EPSG:4326")
+            return _apply_crs_override(
+                gpd.GeoDataFrame(df, geometry=geometry, crs=src_crs or "EPSG:4326"))
 
         # No geometry found — return plain GeoDataFrame (CSV export still works)
         return gpd.GeoDataFrame(df)
@@ -1413,6 +1452,11 @@ def export_filtered():
                 out_meta = src.meta.copy()
                 out_meta.update({"driver": driver, "count": len(band_list)})
 
+                src_crs = src.crs
+                if last_preview_path.get("crs_override"):
+                    src_crs = rasterio.crs.CRS.from_epsg(last_preview_path["crs_override"])
+                    out_meta["crs"] = src_crs
+
                 if spatial_filt:
                     from rasterio.mask import mask as rio_mask
                     from shapely.geometry import mapping
@@ -1420,9 +1464,9 @@ def export_filtered():
                     import pyproj
 
                     geom_wgs84 = _build_filter_geom_wgs84(spatial_filt)
-                    if geom_wgs84 and src.crs:
+                    if geom_wgs84 and src_crs:
                         inv = pyproj.Transformer.from_crs(
-                            "EPSG:4326", src.crs.to_epsg() or "EPSG:4326",
+                            "EPSG:4326", src_crs.to_epsg() or "EPSG:4326",
                             always_xy=True).transform
                         geom_proj = shp_transform(inv, geom_wgs84)
                         out_img, out_tf = rio_mask(src, [mapping(geom_proj)],
@@ -1647,6 +1691,8 @@ def export():
         if len(gdf) == 0:
             return jsonify({"error": "No valid geometries found after filtering nulls."}), 400
 
+        gdf = _apply_crs_override(gdf)
+
         # If CRS is still not set, assume WGS84 as fallback
         if gdf.crs is None:
             gdf = gdf.set_crs(epsg=4326)
@@ -1816,6 +1862,8 @@ def raster_remap():
         traceback.print_exc()
         return jsonify({"error": str(exc)}), 500
 
+    last_preview_path["crs_override"] = epsg  # used by exports
+
     return jsonify(_make_serializable({
         "type":      "raster_extent",
         "bounds":    result["map"]["bounds"],
@@ -1848,6 +1896,8 @@ def remap():
                 gdf_override[col] = gdf_override[col].astype(str)
 
         geojson = json.loads(gdf_override.to_json())
+
+        last_preview_path["crs_override"] = epsg  # used by exports
 
         return jsonify({
             "center": center,
