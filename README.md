@@ -23,7 +23,7 @@ Sample data (random extracts of the French school register) are in [examples/dat
 ### Option 1 — Docker (recommended for deployment)
 
 ```bash
-git clone https://github.com/josephinebocquet/geodata-inspector.git
+git clone https://github.com/CARPEM/geodata-inspector.git
 cd geodata-inspector
 docker compose up --build
 ```
@@ -35,7 +35,7 @@ Set `SECRET_KEY` in production, for example in a `.env` file next to `docker-com
 ### Option 2 — Conda
 
 ```bash
-git clone https://github.com/josephinebocquet/geodata-inspector.git
+git clone https://github.com/CARPEM/geodata-inspector.git
 # Create and populate the environment (Python 3.11, includes gunicorn)
 conda env create -f environment.yml
 

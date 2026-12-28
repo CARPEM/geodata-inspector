@@ -1,7 +1,7 @@
 # Evaluation datasets for Geodata Inspector
 
 French school register samples and a school-level pupil panel (2009–2025),
-used to evaluate [Geodata Inspector](https://github.com/josephinebocquet/geodata-inspector).
+used to evaluate [Geodata Inspector](https://github.com/CARPEM/geodata-inspector).
 
 Version 1.0.0. Data downloaded on 2026-12-23.
 
