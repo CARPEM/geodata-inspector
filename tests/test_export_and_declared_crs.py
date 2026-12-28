@@ -79,10 +79,8 @@ def test_geojson_in_metres_is_not_read_as_degrees(tmp_path, extractor):
 # ── Exports ─────────────────────────────────────────────────────────────────
 
 @pytest.fixture(scope="module")
-def client():
-    from web_app.app import app
-    app.config["TESTING"] = True
-    return app.test_client()
+def client(web_client):
+    return web_client[0]
 
 
 def _upload(client, path, sidecars=()):

@@ -14,20 +14,8 @@ def test_shipped_config_binds_localhost():
 
 
 @pytest.fixture(scope="module")
-def client(tmp_path_factory, monkeypatch_module):
-    preview = tmp_path_factory.mktemp("preview")
-    monkeypatch_module.setenv("GEODATA_PREVIEW_DIR", str(preview))
-    # Same import path gunicorn uses: `gunicorn web_app.app:app`
-    from web_app.app import app
-    app.config["TESTING"] = True
-    return app.test_client(), preview
-
-
-@pytest.fixture(scope="module")
-def monkeypatch_module():
-    mp = pytest.MonkeyPatch()
-    yield mp
-    mp.undo()
+def client(web_client):
+    return web_client
 
 
 def test_index(client):
