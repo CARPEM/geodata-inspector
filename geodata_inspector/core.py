@@ -858,12 +858,49 @@ def guess_crs_from_bounds_duckdb(conn, table_name, geom_col, preferred_crs=None)
         return None
 
 
-def process_geometry_duckdb_native(conn, table_name, geom_col, gdf_metro, wgs84_bounds=None, metric_crs=None):
+def read_declared_crs(filepath):
+    """
+    CRS declared in a vector file (.prj, GeoPackage or GeoJSON metadata), as a
+    pyproj CRS. None when the file declares none, or when it declares degrees
+    but holds coordinates outside longitude/latitude ranges (typically GeoJSON
+    in metres without a crs member, which readers label WGS84 by default).
+    """
+    try:
+        import fiona
+        from pyproj import CRS as ProjCRS
+        with fiona.open(filepath) as src:
+            crs_wkt, bounds = src.crs_wkt, src.bounds if len(src) else None
+        if not crs_wkt:
+            return None
+        crs = ProjCRS.from_wkt(crs_wkt)
+        if crs.is_geographic and bounds and not (
+                -180 <= bounds[0] and bounds[2] <= 180 and -90 <= bounds[1] and bounds[3] <= 90):
+            print(f"[CRS] Declared CRS ({crs.name}) ignored: coordinates are not in degrees")
+            return None
+        return crs
+    except Exception as e:
+        print(f"[CRS] Could not read the declared CRS: {e}")
+        return None
+
+
+def _is_geographic(epsg):
+    """True for a CRS in longitude/latitude degrees."""
+    if epsg == 4326:
+        return True
+    try:
+        from pyproj import CRS as ProjCRS
+        return bool(epsg) and ProjCRS.from_epsg(epsg).is_geographic
+    except Exception:
+        return False
+
+
+def process_geometry_duckdb_native(conn, table_name, geom_col, gdf_metro, wgs84_bounds=None, metric_crs=None,
+                                   declared_crs=None):
     """
     Process native geometry column (from geospatial files) using DuckDB spatial.
     Handles Points, LineStrings, Polygons, etc.
-    Filters using WGS84 bounds when source CRS is 4326.
-    Reprojects to metric_crs if provided, otherwise keeps source CRS.
+    Filters using WGS84 bounds when the source CRS is in degrees.
+    declared_crs: EPSG code declared in the file; inferred from the coordinates if None.
     """
     print(f"[DuckDB Spatial] Processing native geometry with DuckDB spatial extension...")
     start = time.time()
@@ -879,15 +916,7 @@ def process_geometry_duckdb_native(conn, table_name, geom_col, gdf_metro, wgs84_
     """).fetchone()
     geom_type = geom_type_result[0] if geom_type_result else "GEOMETRY"
 
-    try:
-        crs_result = conn.execute(f"""
-            SELECT ST_SRID("{geom_col}") FROM {table_name}
-            WHERE "{geom_col}" IS NOT NULL LIMIT 1
-        """).fetchone()
-        detected_crs = crs_result[0] if crs_result and crs_result[0] != 0 else None
-    except Exception:
-        detected_crs = None
-    
+    detected_crs = declared_crs
     if detected_crs:
         print(f"[DuckDB Spatial] CRS read from file metadata: EPSG:{detected_crs}")
     else:
@@ -932,9 +961,8 @@ def process_geometry_duckdb_native(conn, table_name, geom_col, gdf_metro, wgs84_
         FROM {work_table}
     """)
 
-    # Filter using WGS84 bounds only when source CRS is 4326
-    # (centroid is still in WGS84 before reprojection in this case)
-    if detected_crs == 4326:
+    # Filter using WGS84 bounds only when the source CRS is in degrees
+    if _is_geographic(detected_crs):
         conn.execute(f"""
             CREATE TABLE geo_filtered AS
             SELECT * FROM geo_processed
@@ -2825,9 +2853,11 @@ def inspect_geospatial_duckdb(filepath, gdf_metro, geo_key_patterns=None, wgs84_
         completeness = completeness_score_duckdb(conn, "geo_data")
         columns_detail = build_columns_detail_duckdb(conn, "geo_data")
 
+        declared_crs = read_declared_crs(filepath)
         if geom_col is not None:
             geo_summary = process_geometry_duckdb_native(conn, "geo_data", geom_col, gdf_metro,
-                                                          wgs84_bounds=wgs84_bounds, metric_crs=metric_crs)
+                                                          wgs84_bounds=wgs84_bounds, metric_crs=metric_crs,
+                                                          declared_crs=declared_crs.to_epsg() if declared_crs else None)
         else:
             geo_summary = get_default_geo_summary()
 
@@ -2890,14 +2920,14 @@ def inspect_geospatial_duckdb(filepath, gdf_metro, geo_key_patterns=None, wgs84_
                 # else:
                 #     detected_native_crs = 4326
 
-                import fiona
-                with fiona.open(filepath) as src:
-                    file_crs = src.crs_wkt
-                from pyproj import CRS
-                detected_native_crs = CRS.from_wkt(file_crs).to_epsg() or 4326
-
-
-                last_gdf = gpd.GeoDataFrame(geometry=geometries, crs=f"EPSG:{detected_native_crs}")
+                # Declared CRS, else the one inferred from the coordinates, else
+                # the reference layer's (the user can then correct it on the map)
+                map_crs = declared_crs
+                if map_crs is None:
+                    inferred = geo_summary.get("CRS") or ""
+                    map_crs = inferred if inferred.startswith("EPSG:") else \
+                        (gdf_metro.crs if gdf_metro is not None and gdf_metro.crs else "EPSG:4326")
+                last_gdf = gpd.GeoDataFrame(geometry=geometries, crs=map_crs)
                 
                 print(f"[DuckDB] last_gdf CRS: {last_gdf.crs}, bounds: {last_gdf.total_bounds}")
         except Exception as e:
